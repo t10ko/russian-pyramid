@@ -582,6 +582,72 @@ if (r3dTest.fxGroup) {
   if (app.interact.moveKeys.size !== 0) {
     violations.push('pressing Command (Meta) did not clear held WASD moveKeys (causes runaway camera on macOS)');
   }
+
+  // Regression: every handled hotkey must call preventDefault() so macOS WKWebView never plays NSBeep()
+  const hotkeyChecks = [
+    { key: 'g', code: 'KeyG' },
+    { key: 'i', code: 'KeyI' },
+    { key: 't', code: 'KeyT' },
+    { key: 'y', code: 'KeyY' },
+    { key: 'c', code: 'KeyC' },
+    { key: 'm', code: 'KeyM' },
+    { key: 'ArrowLeft', code: 'ArrowLeft' },
+    { key: 'ArrowRight', code: 'ArrowRight' },
+    { key: 'ArrowUp', code: 'ArrowUp' },
+    { key: 'ArrowDown', code: 'ArrowDown' },
+    { key: 'Escape', code: 'Escape' },
+    { key: '?', code: 'Slash', shiftKey: true },
+  ];
+  for (const hk of hotkeyChecks) {
+    let prevented = false;
+    globalThis.window.dispatchEvent({
+      type: 'keydown',
+      key: hk.key,
+      code: hk.code,
+      shiftKey: !!hk.shiftKey,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      target: { tagName: 'BODY' },
+      preventDefault() { prevented = true; },
+    });
+    if (!prevented) {
+      violations.push(`hotkey ${hk.code} did not call preventDefault() (triggers macOS alert beep)`);
+    }
+  }
+  // Restore defaults toggled above
+  if (app.mode !== 'aim') app.setMode('aim');
+  app.setGhostBall(true);
+  app.setContactDot(true);
+  app.setTargetPath(false);
+  app.setCuePath(true);
+}
+
+// verify 3D cue view places the cue ball near the bottom quarter (~23% from bottom)
+// and keeps the look-ahead target clamped inside the room bounds near cushions
+{
+  const THREE = await import('three');
+  r3dTest.camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.05, 60);
+  const ny = 0.062 + app.ballRadius;
+  const cx = app.table.w / 2;
+  const cy = app.table.l * 0.25;
+  const pose = r3dTest._cueCameraPose(cx, cy, ny, 0, 1);
+  r3dTest.camera.position.copy(pose.pos);
+  r3dTest.camera.lookAt(pose.target);
+  r3dTest.camera.updateMatrixWorld();
+  const ballNdc = new THREE.Vector3(cx, ny, cy).project(r3dTest.camera);
+  const bottomFrac = (ballNdc.y + 1) * 0.5;
+  if (bottomFrac < 0.21 || bottomFrac > 0.25) {
+    violations.push(`cue view vertical ball placement out of bottom-quarter range: ${(bottomFrac * 100).toFixed(1)}%`);
+  }
+  if (pose.target.z <= cy + 0.4) {
+    violations.push(`cue view target did not look ahead of the cue ball (target.z=${pose.target.z}, cue.y=${cy})`);
+  }
+  // Aiming directly into a nearby left cushion must clamp target inside the room-pad box
+  const railPose = r3dTest._cueCameraPose(0.08, app.table.l / 2, ny, -1, 0);
+  if (railPose.target.x < -0.141) {
+    violations.push(`cue view look-ahead target escaped cushion room clamp (x=${railPose.target.x})`);
+  }
 }
 
 // ---------------------------------------------------------------- verdict

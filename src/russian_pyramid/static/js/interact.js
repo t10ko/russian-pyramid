@@ -308,6 +308,7 @@ export class Interact {
 
     const app = this.app;
     if ((e.code === 'Slash' && e.shiftKey) || e.key === '?' || e.key === '՞') {
+      e.preventDefault?.();
       this.moveKeys.clear();
       app.showHelp();
       return;
@@ -330,30 +331,72 @@ export class Interact {
     const aimStep = coarse ? 0.5 : (e.altKey ? 0.005 : 0.02);
     switch (action) {
       case 'space':
-        e.preventDefault();
+        e.preventDefault?.();
         if (app.mode === 'playback') app.togglePlayback();
         else app.shoot();
         break;
       case 'escape':
         this.moveKeys.clear();
-        if (app.mode === 'playback') app.setMode('aim');
+        if (app.mode === 'playback') {
+          e.preventDefault?.();
+          app.setMode('aim');
+        } else if (!globalThis.document?.querySelector?.('dialog[open]')) {
+          e.preventDefault?.();
+        }
         break;
       case 'r':
       case 'u':
+        e.preventDefault?.();
         app.repeatSituation();
         break;
-      case 'p': app.replayLast(); break;
-      case 'c': app.focusCueBall({ alignAim: true }); break;
-      case 'n': app.startFullRack(); break;
-      case 'm': app.toggleMode(); break;
-      case 't': app.toggleTargetPath(); break;
-      case 'y': app.toggleCuePath(); break;
-      case 'g': app.toggleGhostBall(); break;
-      case 'i': app.toggleContactDot(); break;
-      case 'left': if (canEditAim) { e.preventDefault(); app.nudgeAim(-aimStep); } break;
-      case 'right': if (canEditAim) { e.preventDefault(); app.nudgeAim(aimStep); } break;
-      case 'up': if (canEditAim) { e.preventDefault(); app.nudgePower(coarse ? 0.5 : 0.1); } break;
-      case 'down': if (canEditAim) { e.preventDefault(); app.nudgePower(coarse ? -0.5 : -0.1); } break;
+      case 'p':
+        e.preventDefault?.();
+        app.replayLast();
+        break;
+      case 'c':
+        e.preventDefault?.();
+        app.focusCueBall({ alignAim: true });
+        break;
+      case 'n':
+        e.preventDefault?.();
+        app.startFullRack();
+        break;
+      case 'm':
+        e.preventDefault?.();
+        app.toggleMode();
+        break;
+      case 't':
+        e.preventDefault?.();
+        app.toggleTargetPath();
+        break;
+      case 'y':
+        e.preventDefault?.();
+        app.toggleCuePath();
+        break;
+      case 'g':
+        e.preventDefault?.();
+        app.toggleGhostBall();
+        break;
+      case 'i':
+        e.preventDefault?.();
+        app.toggleContactDot();
+        break;
+      case 'left':
+        e.preventDefault?.();
+        if (canEditAim) app.nudgeAim(-aimStep);
+        break;
+      case 'right':
+        e.preventDefault?.();
+        if (canEditAim) app.nudgeAim(aimStep);
+        break;
+      case 'up':
+        e.preventDefault?.();
+        if (canEditAim) app.nudgePower(coarse ? 0.5 : 0.1);
+        break;
+      case 'down':
+        e.preventDefault?.();
+        if (canEditAim) app.nudgePower(coarse ? -0.5 : -0.1);
+        break;
       default: break;
     }
   }

@@ -29,6 +29,10 @@ const TARGET_COLOR = 0x45d4ff;   // predicted path of the first ball touched
 const CUE_PATH_COLOR = 0xff5fd2;  // predicted cue-ball path (svoyak when it drops)
 const POT_COLOR = 0x3ddc84;       // end ring when the predicted path drops
 const AIM_BEAM_R = 0.0011;       // m, radius of the aim / trajectory tubes
+const CUE_VIEW_BACK = 1.05;      // m behind the cue ball in cue view
+const CUE_VIEW_HEIGHT = 0.72;    // m above the cue ball center
+const CUE_VIEW_BALL_FRAC = 0.23; // cue ball height from bottom edge (~bottom 1/4)
+const TARGET_ROOM_PAD = 0.14;    // outer-rail clamp margin for the orbit target
 const CLOTHS = {
   green: { felt: 0x0d7048, cushion: 0x0a6140, throat: 0x07452c },
   blue: { felt: 0x1362a0, cushion: 0x10578c, throat: 0x0b3d64 },
@@ -436,6 +440,41 @@ export class Renderer3D {
 
   // ---------- camera ------------------------------------------------------
 
+  // Compute a cue-view camera pose behind (x, ny, y) looking along unit
+  // horizontal direction (dirX, dirZ) so the cue ball projects to the bottom
+  // quarter (~23% from bottom edge) instead of screen center.
+  _cueCameraPose(x, y, ny, dirX, dirZ) {
+    const fovDeg = this.camera?.fov ?? 42;
+    const halfFov = THREE.MathUtils.degToRad(fovDeg * 0.5);
+    const targetNdcY = 2 * CUE_VIEW_BALL_FRAC - 1;
+    const deltaPitch = Math.atan(-targetNdcY * Math.tan(halfFov));
+    const ballPitch = Math.atan2(CUE_VIEW_HEIGHT, CUE_VIEW_BACK);
+    const camPitch = Math.max(0.08, ballPitch - deltaPitch);
+    let ahead = Math.max(0, CUE_VIEW_HEIGHT / Math.tan(camPitch) - CUE_VIEW_BACK);
+
+    // Clamp look-ahead along the shot ray to the room-pad box so aiming into a
+    // close cushion doesn't aim into empty void or jump when _clampTargetToRoom runs.
+    if (this._dims) {
+      const minX = -TARGET_ROOM_PAD;
+      const maxX = this._dims.w + TARGET_ROOM_PAD;
+      const minZ = -TARGET_ROOM_PAD;
+      const maxZ = this._dims.l + TARGET_ROOM_PAD;
+      if (dirX > 1e-6) ahead = Math.min(ahead, Math.max(0, (maxX - x) / dirX));
+      else if (dirX < -1e-6) ahead = Math.min(ahead, Math.max(0, (minX - x) / dirX));
+      if (dirZ > 1e-6) ahead = Math.min(ahead, Math.max(0, (maxZ - y) / dirZ));
+      else if (dirZ < -1e-6) ahead = Math.min(ahead, Math.max(0, (minZ - y) / dirZ));
+    }
+
+    return {
+      target: new THREE.Vector3(x + dirX * ahead, ny, y + dirZ * ahead),
+      pos: new THREE.Vector3(
+        x - dirX * CUE_VIEW_BACK,
+        ny + CUE_VIEW_HEIGHT,
+        y - dirZ * CUE_VIEW_BACK,
+      ),
+    };
+  }
+
   setCamera(preset) {
     this.preset = preset;
     this._camGoal = null;
@@ -446,13 +485,16 @@ export class Renderer3D {
       this.controls.target.set(w / 2, Y0 + this.ballR, l / 2);
     } else {  // 'tv': over the shoulder of whatever ball is followed
       const tg = this.controls.target;
-      tg.y = Y0 + this.ballR;
-      this.camera.position.set(tg.x + 0.02, tg.y + 1.50, tg.z - 1.05);
+      const ny = Y0 + this.ballR;
+      const { target, pos } = this._cueCameraPose(tg.x, tg.z, ny, 0, 1);
+      this.controls.target.copy(target);
+      this.camera.position.copy(pos);
     }
     this.controls.update();
   }
 
-  // Move the orbit pivot (and camera) to focus on a ball at table (x, y, z).
+  // Move the orbit pivot (and camera) to frame a ball at table (x, y, z) near
+  // the bottom quarter of the viewport, looking down the shot line.
   // Does NOT run automatically during shots; only called when framing a ball.
   focusOn(x, y, z, { smooth = true, phi = null } = {}) {
     const ny = Y0 + Math.max(z ?? this.ballR, 0);
@@ -461,25 +503,24 @@ export class Renderer3D {
       return;
     }
     this._stopInertia();
-    const target = new THREE.Vector3(x, ny, y);
-    let pos;
+    let dirX;
+    let dirZ;
     if (typeof phi === 'number') {
       const rad = (phi * Math.PI) / 180;
-      const curOffset = this.camera.position.clone().sub(this.controls.target);
-      const curHoriz = Math.hypot(curOffset.x, curOffset.z) || 1.15;
-      const curHeight = curOffset.y || 1.15;
-      // Keep a comfortable over-the-cue framing so both the cue stick and aim line stay visible
-      const horizDist = Math.max(0.95, Math.min(curHoriz, 1.35));
-      const height = Math.max(0.75, Math.min(curHeight, 1.35));
-      pos = new THREE.Vector3(
-        x - Math.cos(rad) * horizDist,
-        ny + height,
-        y - Math.sin(rad) * horizDist,
-      );
+      dirX = Math.cos(rad);
+      dirZ = Math.sin(rad);
     } else {
-      const offset = this.camera.position.clone().sub(this.controls.target);
-      pos = target.clone().add(offset);
+      const view = this.controls.target.clone().sub(this.camera.position);
+      const len = Math.hypot(view.x, view.z);
+      if (len > 1e-4) {
+        dirX = view.x / len;
+        dirZ = view.z / len;
+      } else {
+        dirX = 0;
+        dirZ = 1;
+      }
     }
+    const { target, pos } = this._cueCameraPose(x, y, ny, dirX, dirZ);
     if (smooth) {
       this._camGoal = { target, pos };
     } else {
@@ -534,7 +575,7 @@ export class Renderer3D {
     if (!this._dims) return;
     // Keep the orbit pivot right on the playing plane inside the outer wooden rails
     // so rotating always pivots around the table spot at the center of the screen.
-    const pad = 0.14;
+    const pad = TARGET_ROOM_PAD;
     const tg = this.controls.target;
     const clampedX = Math.max(-pad, Math.min(this._dims.w + pad, tg.x));
     const clampedZ = Math.max(-pad, Math.min(this._dims.l + pad, tg.z));

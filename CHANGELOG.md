@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.2 (2026-12-08)
+
+- **Bottom-quarter cue view framing**: lowered the cue camera eye height and
+  shifted its look-ahead target down the shot line so the active cue ball sits
+  near the bottom quarter (~23% from the bottom edge) instead of dead center,
+  opening ~77% of the screen ahead for long cross-table shots and far pockets
+  while clamping cleanly inside the rails on close-cushion shots.
+- **Silenced macOS hotkey alert beep**: every handled keyboard shortcut now
+  consumes its browser key event (while preserving `Escape` to close the Help
+  dialog), and the native macOS `PracticeWindow` drops unhandled key-down
+  events and key commands without triggering `NSBeep()`.
+
 ## 0.3.1 (2026-11-23)
 
 - **New macOS app icon**: stylized cel-shaded Russian Pyramid emblem (brass

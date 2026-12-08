@@ -372,9 +372,26 @@ class App {
 
   setCameraPreset(preset) {
     this.cameraPreset = preset;
-    this.r3d?.setCamera(preset);
     for (const btn of $('camera-toggle').querySelectorAll('button')) {
       btn.classList.toggle('on', btn.dataset.cam === preset);
+    }
+    if (!this.r3d) return;
+    if (preset === 'top') {
+      this.r3d.setCamera('top');
+    } else {
+      this.r3d.preset = 'tv';
+      const balls = this.state?.balls ? this.staticBalls() : [];
+      const ball = balls.find((b) => b.id === this.focusBallId)
+        || balls.find((b) => b.isCue)
+        || balls[0];
+      if (ball) {
+        this.r3d.focusOn(ball.xy[0], ball.xy[1], this.ballRadius, {
+          smooth: false,
+          phi: this.aim?.phi ?? 90,
+        });
+      } else {
+        this.r3d.setCamera('tv');
+      }
     }
   }
 
@@ -963,7 +980,6 @@ class App {
       if (this.viewMode === '3d' && this.r3d) {
         // frame the TV camera on the followed ball once we know where it is
         if (!this._framed && scene.focus) {
-          this.r3d.follow(scene.focus.xy[0], scene.focus.xy[1], scene.focus.z);
           this.setCameraPreset(this.cameraPreset || 'tv');
           this._framed = true;
         }

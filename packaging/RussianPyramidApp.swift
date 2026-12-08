@@ -1,10 +1,25 @@
 import AppKit
 import WebKit
 
+private final class PracticeWindow: NSWindow {
+    override func noResponder(for eventSelector: Selector) {
+        if eventSelector == #selector(NSResponder.keyDown(with:)) {
+            return
+        }
+        super.noResponder(for: eventSelector)
+    }
+
+    override func doCommand(by selector: Selector) {
+        if responds(to: selector) {
+            super.doCommand(by: selector)
+        }
+    }
+}
+
 @MainActor
 @main
 final class RussianPyramidApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
-    private let window = NSWindow(
+    private let window = PracticeWindow(
         contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
         styleMask: [.titled, .closable, .miniaturizable, .resizable],
         backing: .buffered,
